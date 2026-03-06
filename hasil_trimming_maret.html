@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Produksi Cutting</title>
+<style>
+body{font-family:'Segoe UI',Arial;background:linear-gradient(135deg,#0f172a,#1e293b);padding:20px;color:#fff}
+h1{text-align:center;margin-bottom:20px;font-size:30px}
+.card{background:#1e293b;border-radius:18px;padding:25px;box-shadow:0 15px 35px rgba(0,0,0,0.5)}
+table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;background:#fff;color:#000;border-radius:12px}
+th,td{border:1px solid #ddd;padding:8px;text-align:center;font-size:14px;min-width:80px}
+th{background:#0f172a;color:#fff;position:sticky;top:0;z-index:5}
+
+/* FREEZE */
+.rankCol{position:sticky;left:0;background:#e2e8f0;z-index:6;font-weight:bold;min-width:70px}
+.nameCol{position:sticky;left:70px;background:#f1f5f9;z-index:6;font-weight:bold;min-width:200px}
+th.rankCol{left:0;z-index:7}
+th.nameCol{left:70px;z-index:7}
+
+.low{background:#ffb3b3}
+.mid{background:#ffe9a8}
+.high{background:#b6f5c2}
+
+input{width:75px;padding:5px;font-size:14px}
+.nameInput{width:180px}
+
+.shiftRow{background:#cbd5e1;font-weight:bold;color:#000;font-size:15px}
+.warning{font-weight:bold}
+
+.login{text-align:center;margin-bottom:20px}
+button{padding:10px 18px;background:#2563eb;color:#fff;border:none;border-radius:10px;cursor:pointer;font-size:14px}
+button:hover{background:#1d4ed8}
+</style>
+</head>
+<body>
+
+<h1>DASHBOARD PRODUKSI CUTTING</h1>
+
+<div class="login">
+<input type="password" id="pass" placeholder="Password Admin">
+<button onclick="login()">Login Admin</button>
+</div>
+
+<div class="card">
+<div style="overflow:auto; max-height:75vh;">
+<table>
+<thead>
+<tr>
+<th class="rankCol">Rank</th>
+<th class="nameCol">Shift / Mesin / Operator</th>
+<script>
+for(let i=1;i<=31;i++){document.write("<th>"+i+"</th>")}
+</script>
+<th>%</th>
+<th>SP</th>
+</tr>
+</thead>
+<tbody id="body"></tbody>
+</table>
+</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD3WEe4qb-QgpNYJuD_3zettZN8IFOfWVc",
+  authDomain: "hasil-ec37d.firebaseapp.com",
+  databaseURL: "https://hasil-ec37d-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "hasil-ec37d",
+  storageBucket: "hasil-ec37d.firebasestorage.app",
+  messagingSenderId: "296148451757",
+  appId: "1:296148451757:web:7041bb382da038f0e1a124"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const TARGET = 700;
+const ADMIN_PASS = "bangkumisganteng123";
+let isAdmin = false;
+let currentData = {};
+
+const shifts = ["SHIFT A","SHIFT B","SHIFT C"];
+const machines = ["MESIN 1","MESIN 2","MESIN 3","MESIN 4","MESIN 5","MESIN 6"];
+const operatorPerMachine = 7;
+
+window.login = function(){
+ if(document.getElementById("pass").value===ADMIN_PASS){
+   isAdmin=true;
+   alert("Login berhasil");
+   render(currentData);
+ }else{
+   alert("Password salah");
+ }
+}
+
+function render(data={}){
+ currentData = data || {};
+ const tbody=document.getElementById("body");
+ tbody.innerHTML="";
+
+ shifts.forEach(shift=>{
+   tbody.innerHTML+=`<tr class='shiftRow'><td colspan='35'>${shift}</td></tr>`;
+
+   let rankingData=[];
+
+   machines.forEach(machine=>{
+     tbody.innerHTML+=`<tr class='shiftRow'><td colspan='35'>${machine}</td></tr>`;
+
+     for(let op=1; op<=operatorPerMachine; op++){
+       let operatorKey = shift+"_"+machine+"_OP"+op;
+       let opData = currentData?.[operatorKey] || {};
+       let nama = opData.nama || operatorKey;
+
+       let totalPercent=0;
+       let count=0;
+       let consecutiveLow=0;
+       let maxConsecutiveLow=0;
+
+       let row=`<tr data-key='${operatorKey}'>`;
+       row+=`<td class='rankCol'>-</td>`;
+
+       if(isAdmin){
+         row+=`<td class='nameCol'><input class='nameInput' value='${nama}' onchange="saveName('${operatorKey}',this.value)"></td>`;
+       }else{
+         row+=`<td class='nameCol'>${nama}</td>`;
+       }
+
+       for(let d=1; d<=31; d++){
+         const val=opData?.[d]?.hasil||0;
+         let cls="";
+
+         if(val>0){
+           let p=val/TARGET*100;
+           totalPercent+=p; count++;
+
+           if(val<=500){ cls="low"; consecutiveLow++; }
+           else if(val<=699){
+             if(consecutiveLow>maxConsecutiveLow) maxConsecutiveLow=consecutiveLow;
+             consecutiveLow=0;
+             cls="mid";
+           }
+           else{
+             if(consecutiveLow>maxConsecutiveLow) maxConsecutiveLow=consecutiveLow;
+             consecutiveLow=0;
+             cls="high";
+           }
+         }
+
+         if(isAdmin){
+           row+=`<td class='${cls}'><input type='number' value='${val}' onchange="save('${operatorKey}',${d},this.value)"></td>`;
+         }else{
+           row+=`<td class='${cls}'>${val}</td>`;
+         }
+       }
+
+       if(consecutiveLow>maxConsecutiveLow) maxConsecutiveLow=consecutiveLow;
+
+       let avg=count? (totalPercent/count).toFixed(1):0;
+       rankingData.push({key:operatorKey,avg:Number(avg)});
+
+       let spText="-";
+       if(maxConsecutiveLow>=3){
+         let spLevel=Math.floor(maxConsecutiveLow/3);
+         spText="SP " + spLevel;
+       }
+
+       row+=`<td>${avg}%</td>`;
+       row+=`<td class='warning'>${spText}</td></tr>`;
+       tbody.innerHTML+=row;
+     }
+   });
+
+   // Ranking per shift
+   rankingData.sort((a,b)=>b.avg-a.avg);
+   rankingData.forEach((r,index)=>{
+     const row=document.querySelector(`tr[data-key='${r.key}']`);
+     if(row){ row.children[0].innerText=index+1; }
+   });
+ });
+}
+
+window.save=function(op,day,value){
+ set(ref(db,'cutting/'+op+'/'+day),{hasil:Number(value)})
+}
+
+window.saveName=function(op,name){
+ set(ref(db,'cutting/'+op+'/nama'),name)
+}
+
+onValue(ref(db,'cutting'),(snap)=>{
+ render(snap.val());
+})
+
+</script>
+
+</body>
+</html>
